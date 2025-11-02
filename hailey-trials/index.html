@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Hailey Trials</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --fg-color: #f0f0f0;
+            --accent-color: #ff6600;
+            --font-family: 'Press Start 2P', cursive;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--fg-color);
+            font-family: var(--font-family);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-image: linear-gradient(rgba(0,0,0,0.5) 50%, transparent 50%);
+            background-size: 100% 4px;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            body::after {
+                content: '';
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+                background-size: 100% 2px;
+                animation: scanline 10s linear infinite;
+                pointer-events: none;
+            }
+        }
+
+        @keyframes scanline {
+            from { background-position-y: 0; }
+            to { background-position-y: 100%; }
+        }
+
+        #app {
+            width: 90%;
+            max-width: 600px;
+            text-align: center;
+        }
+
+        .panel {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            border: 4px solid var(--accent-color);
+            box-shadow: 0 0 15px var(--accent-color);
+            background: var(--bg-color);
+        }
+
+        .panel.active {
+            display: flex;
+        }
+
+        .hdr {
+            font-size: 1.5rem;
+            color: var(--accent-color);
+            text-shadow: 2px 2px #000;
+        }
+
+        .sub {
+            font-size: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .input {
+            font-family: var(--font-family);
+            background: var(--bg-color);
+            color: var(--fg-color);
+            border: 2px solid var(--fg-color);
+            padding: 0.5rem;
+            width: 80%;
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+
+        .btn {
+            font-family: var(--font-family);
+            background: var(--accent-color);
+            color: var(--bg-color);
+            border: none;
+            padding: 0.75rem 1.5rem;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .btn:hover {
+            background: var(--fg-color);
+        }
+
+        .btn-skip {
+            background: transparent;
+            color: var(--fg-color);
+            border: 2px solid var(--fg-color);
+            margin-top: 1rem;
+        }
+
+        .hint {
+            color: var(--accent-color);
+            min-height: 1.2em;
+        }
+
+        .progress {
+            align-self: flex-end;
+        }
+
+        .clue {
+            margin-top: 1.5rem;
+            padding: 1rem;
+            border: 2px dashed var(--accent-color);
+        }
+
+        .letter {
+            text-align: left;
+            white-space: pre-wrap;
+            line-height: 1.8;
+        }
+
+        .ttt-grid, .mem-grid, .sudoku-grid {
+            display: grid;
+            gap: 10px;
+            margin-bottom: 1rem;
+        }
+
+        .ttt-grid { grid-template-columns: repeat(3, 1fr); }
+        .mem-grid { grid-template-columns: repeat(4, 1fr); }
+        .sudoku-grid { grid-template-columns: repeat(4, 1fr); }
+
+        .ttt-cell, .mem-card, .sudoku-cell {
+            width: 80px;
+            height: 80px;
+            border: 2px solid var(--fg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+            cursor: pointer;
+        }
+
+        .mem-card.flipped { background: var(--accent-color); }
+        .mem-card.matched { background: #555; }
+
+        .sudoku-cell {
+            padding: 0;
+            text-align: center;
+            background: var(--bg-color);
+            color: var(--fg-color);
+        }
+    </style>
+</head>
+<body>
+    <main id="app">
+        <!-- Start Gate -->
+        <div id="gate0" class="panel active">
+            <h1 class="hdr">SYSTEM // ACCESS REQUIRED</h1>
+            <input type="text" id="gate0-input" class="input" placeholder="ENTER START CODE">
+            <button id="gate0-btn" class="btn">ACCESS</button>
+            <p id="gate0-hint" class="hint" aria-live="polite"></p>
+        </div>
+
+        <!-- Password Gate -->
+        <div id="passGate" class="panel">
+            <h1 class="hdr">PASSWORD REQUIRED</h1>
+            <p class="sub">ENTER PASSWORD <span id="pass-q-num"></span></p>
+            <input type="text" id="pass-input" class="input" placeholder="PASSWORD">
+            <button id="pass-btn" class="btn">CONTINUE</button>
+            <p id="pass-hint" class="hint" aria-live="polite"></p>
+            <button id="pass-skip" class="btn btn-skip">Skip Verification</button>
+        </div>
+
+        <!-- Quiz Panel -->
+        <div id="quiz" class="panel">
+            <p id="quiz-progress" class="progress"></p>
+            <h2 id="quiz-prompt" class="sub"></h2>
+            <input type="text" id="quiz-input" class="input">
+            <button id="quiz-btn" class="btn">SUBMIT</button>
+            <div id="quiz-feedback" aria-live="polite">
+                <p id="quiz-hint" class="hint"></p>
+                <div id="clue-container" class="clue" style="display: none;">
+                    <p id="clue-text"></p>
+                    <button id="next-btn" class="btn">Next</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tic-Tac-Toe -->
+        <div id="miniTTT" class="panel">
+            <h1 class="hdr">MINI-GAME: TIC-TAC-TOE</h1>
+            <div id="ttt-grid" class="ttt-grid"></div>
+            <p id="ttt-status" class="hint" aria-live="polite"></p>
+            <button id="ttt-reset" class="btn">Reset</button>
+            <button id="ttt-continue" class="btn" style="display: none;">Continue</button>
+            <button id="ttt-skip" class="btn btn-skip">Skip Mini-Game</button>
+        </div>
+
+        <!-- Memory Flip -->
+        <div id="miniMem" class="panel">
+            <h1 class="hdr">MINI-GAME: MEMORY FLIP</h1>
+            <div id="mem-grid" class="mem-grid"></div>
+            <p id="mem-status" class="hint" aria-live="polite"></p>
+            <button id="mem-reset" class="btn">Reset</button>
+            <button id="mem-continue" class="btn" style="display: none;">Continue</button>
+            <button id="mem-skip" class="btn btn-skip">Skip Mini-Game</button>
+        </div>
+
+        <!-- Sudoku -->
+        <div id="miniSudoku" class="panel">
+            <h1 class="hdr">MINI-GAME: SUDOKU</h1>
+            <div id="sudoku-grid" class="sudoku-grid"></div>
+            <button id="sudoku-check" class="btn">Check</button>
+            <p id="sudoku-status" class="hint" aria-live="polite"></p>
+            <button id="sudoku-continue" class="btn" style="display: none;">Continue</button>
+            <button id="sudoku-skip" class="btn btn-skip">Skip Mini-Game</button>
+        </div>
+
+        <!-- Final Letter -->
+        <div id="final" class="panel">
+            <p id="final-letter" class="letter"></p>
+        </div>
+    </main>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const CONFIG = {
+                enableStartGate: true,
+                startGateCode: "Escanor",
+                startGateHint: "pride",
+                passwords: [
+                    "Hailey", "I really", "Really", "love", "yams",
+                    "I’m joking vro okay", "I meant", "I", "Love"
+                ],
+                questions: [
+                    { id: 'q1', type: 'text', prompt: 'Who guided souls to the Underworld and wore winged sandals?', accept: ['hermes'], clue: 'In the 6th book on your shelf.' },
+                    { id: 'q2', type: 'text', prompt: 'Which villain said, “If God is all-powerful, He cannot be all-good…”?', accept: ['lex luthor', 'luthor'], clue: 'In the book that doesn’t belong on your desk.', miniGameAfter: 'tictactoe' },
+                    { id: 'q3', type: 'multiStage', stages: [
+                        { prompt: 'What’s my favourite colour?', acceptAny: true, onPassText: 'haha nice try...' },
+                        { prompt: 'Okay okay… what’s my favourite food?', accept: ['chicken', 'fried chicken', 'chicken and chips', 'chicken & chips'] }
+                    ], clue: 'Within the jewelry.' },
+                    { id: 'q4', type: 'text', prompt: 'Which ocean predator can imitate dolphin sounds and even human speech?', accept: ['orca', 'killer whale'], clue: 'Serial Killers?' },
+                    { id: 'q5', type: 'numberCustom', prompt: 'How many hugs do you owe me?', rules: { equal: 167, less: "nopeeee", greater: "it's actually {n}00, which is {words}" }, clue: 'Oyundi, the de facto leader of the day birds.', miniGameAfter: 'memory' },
+                    { id: 'q6', type: 'text', prompt: 'What is the greatest fruit to exist?', accept: ['banana'], clue: 'Laptop.' },
+                    { id: 'q7', type: 'text', prompt: 'What’s my favourite number?', accept: ['11'], clue: 'Makeuppp.' },
+                    { id: 'q8', type: 'text', prompt: 'If you were to name our 3rd-born son, what name would you choose?', accept: ['james'], clue: 'The floor under the table is pretty cold.', miniGameAfter: 'sudoku' },
+                    { id: 'q9', type: 'text', prompt: 'Who fell for Persephone and set off the chain that brought eternal winter?', accept: ['hades'], clue: 'Pianoo.' },
+                    { id: 'q10', type: 'freeOpen', prompt: 'What do I love the most abt you?', onPass: showFinalLetter }
+                ],
+                finalLetter: `There’s something about you that feels like warmth home and the sunrise at the same time. You are the embodiment of soft, radiant, ethereal beauty. Like a flower whose grace comes from quiet elegance and natural perfection delicate yet powerful, admired without asking, glowing from within, and remembered for your warmth and serenity. That’s how I see you before you even say a word.
+
+It's something dumb ik but what gets me every time is the way you light up when you’re singing, especially those songs from the shows you loved growing up. The moment you start humming, smiling, or dancing because a familiar tune slips into the room, I see the most humane, beautiful part of you. It’s pure joy, unguarded and honest it melts everything heavy in me. I could listen to you be excited about the smallest nostalgic detail for hours because that excitement is you being fully you yk like without any filters.
+
+Talking to you makes me feel both elated and peaceful, like my chest opens up and the world stops rushing and finally slows down and lets me catch me breath. With you I feel free. Not chained by There’s an ease in our conversations that I don’t find anywhere else. It’s like my day exhales when your name appears on my screen when I get a text or when you say Hi to me or smth when I come to your house and your voice lands onto my ears coming with also sorts of joys and comfort that I genuinely can't even begin to describe.
+
+And there's also this one memory I replay a lot. The moment you told me you liked me. It loops in my head endlessly not like everyyy day but a lot of the time. Those really weren't just words to me. It was a like a threshold. Idk if that's right. Like everything after that moment felt different, clearer and with more purpose and meaning. Kinda like I'd been rewarded for all the suffering life had put me through. It’s the kind of memory that makes the rest of your fate start shifting to another direction rearrange itself around it.
+
+I also admire that brutalll honesty of yours. I know it can be a double-edged sword but that’s exactly why it means so much. When you say something kind about me or complement me ik it's real ik it comes from the heart. When you tell me there’s something I need to fix ik it’s because you care enough to want better for us. That kind of truth is not easy to come by. I'd wager your like the only one that does it like genuinely yk and not in like a mean way. I also love how you notice the tiny things that might be bothering me and you offer to help fix them. You're always there for me and I love that so much.
+
+And then there’s your presence. To most you carry this elegant commanding aura that quietly demands respect.(Ik ik im not even glazing like you actually do) Bu but to the few who are close enough (and I’m so grateful to be one of them), you’re the most joyous person in the room. Goofy, witty, sarcastic in the best way, and so alive. With your family, you’re playful and soft, especially with your brother. I’ve seen him annoy you, and still you’re the first to protect him, to help him when he’s in trouble. That tenderness is who you are at your core and I really love that
+
+And if we wanna go talk abt your beauty Your eyes are my favorite they're so white and delicate they look like pearls, really valuable and rare ones. and I don’t care how many times you’ve heard that it’s still true it doesn't change that fact. Your lips are a close second they're smooth and soft like the petals of a rose with that subtle pink that’s so quietly seductive it makes me get lost in my words If I dare stare for too long. Also your waist and just your body in general it's so warm and nice ayayayayayayayai. I just wanna hug you and hold you forever. Never leaving your embrace. But what makes your beauty unforgettable is how it belongs to your spirit. If you were a color, you’d be a red vibrant, warm, colour that'd be impossible to ignore.
+
+And I keep returning to something you once told me that “It’s okay to be weak, it doesn’t change how I see you.” You didn’t just say that you made it safe for me believe. It may not have clicked the first time but after a couple of more times of me being embraced by you I understood it. You gave me space to be human without losing dignity, and that changed me. I'm so grateful for that. When we’re apart I scroll through old photos and videos I have of you or took secretly which which is not weird vro, not to live in the past but to remember the feeling of being understood. Somehow, even the mere thought of seeing you or a memory of you brightens up a day that didn’t start well.
+
+You’ve also taught me to guard my words, to never say what I don’t mean, and to mean everything I say. You’ve also taught me patience, how to wait without bitterness, how to hold space while something precious finds its shape. At first, I worried about where we were or how fast we’d get there. Now, I barely think of those fears. I’m too lost in loving you, in choosing the steady, everyday ways to show up for you. You’ve also shown me a different kind of affection one that’s not just grand gestures but the gentle consistent presence that says “I’m here, even when it’s quiet.”
+
+And there’s also something only a few people see and I love that I get to see it. The way you care for your siblings no matter what the day has thrown at you. Even when you’re tired or annoyed cause of smth theyy did your instinct is to protect, to help, to be there. That single trait summarizes your character better than anything. A gentle strength. Compassionate authority. It tells me so much about the kind of person you are and the kind of love you give.
+
+I call you my raison d’être because that’s what it feels like. Like you’re the thing I single out in a room filled with noise, the calm inside the storm, the meaning that threads everything together. You’re the part of the day that turns ordinary moments into something special something I want to remember.
+You have the power to do that and it's incredible.
+So here’s what I promise, in clear words I’ll stand by: I will match your honesty with mine. I will choose patience over pride. I will keep my promises and hold them close. I will keep learning how you like to be loved and do it more intentionally. I will be the person who notices the small things the way you do and holds them gently. And I will keep celebrating that joyful, singing, dancing, wonderfully “you” part of you because that’s where your light lives, and it’s my favorite place in the world.
+
+I love you Hailey, with no shame, openly, attentively, and for real. Thank you for being exactly who you are.
+Will you go to prom with me?`
+            };
+
+            const panels = {
+                gate0: document.getElementById('gate0'),
+                passGate: document.getElementById('passGate'),
+                quiz: document.getElementById('quiz'),
+                miniTTT: document.getElementById('miniTTT'),
+                miniMem: document.getElementById('miniMem'),
+                miniSudoku: document.getElementById('miniSudoku'),
+                final: document.getElementById('final'),
+            };
+
+            let idx = 0;
+            let multiStageIdx = 0;
+
+            const normalize = (str) => str.toLowerCase().replace(/[^\w\s]|_/g, "").replace(/\s+/g, " ").trim();
+
+            const showPanel = (panelId) => {
+                Object.values(panels).forEach(p => p.classList.remove('active'));
+                panels[panelId].classList.add('active');
+            };
+
+            const initStartGate = () => {
+                if (!CONFIG.enableStartGate) {
+                    initPass();
+                    return;
+                }
+                showPanel('gate0');
+                const input = document.getElementById('gate0-input');
+                const btn = document.getElementById('gate0-btn');
+                const hint = document.getElementById('gate0-hint');
+
+                const onStart = () => {
+                    if (normalize(input.value) === normalize(CONFIG.startGateCode) || normalize(input.value) === "lion sin of pride") {
+                        initPass();
+                    } else {
+                        hint.textContent = `Hint: ${CONFIG.startGateHint}`;
+                    }
+                };
+                btn.onclick = onStart;
+                input.onkeyup = (e) => e.key === 'Enter' && onStart();
+            };
+
+            const initPass = () => {
+                if (idx >= CONFIG.questions.length -1) { // Last question is open-ended
+                    loadQuestion(idx);
+                    return;
+                }
+                showPanel('passGate');
+                document.getElementById('pass-q-num').textContent = `#${idx + 1}`;
+                const input = document.getElementById('pass-input');
+                const btn = document.getElementById('pass-btn');
+                const hint = document.getElementById('pass-hint');
+                const skipBtn = document.getElementById('pass-skip');
+                input.value = '';
+                hint.textContent = '';
+                input.focus();
+
+                const onPass = () => {
+                    if (normalize(input.value) === normalize(CONFIG.passwords[idx])) {
+                        loadQuestion(idx);
+                    } else {
+                        hint.textContent = "ACCESS DENIED";
+                    }
+                };
+
+                btn.onclick = onPass;
+                input.onkeyup = (e) => e.key === 'Enter' && onPass();
+                skipBtn.onclick = () => loadQuestion(idx);
+            };
+
+            const loadQuestion = (qIdx) => {
+                showPanel('quiz');
+                const q = CONFIG.questions[qIdx];
+                document.getElementById('quiz-progress').textContent = `${qIdx + 1} / ${CONFIG.questions.length}`;
+                document.getElementById('quiz-prompt').textContent = q.prompt;
+                document.getElementById('quiz-input').value = '';
+                document.getElementById('quiz-input').style.display = '';
+                document.getElementById('quiz-btn').style.display = '';
+                document.getElementById('quiz-hint').textContent = '';
+                document.getElementById('clue-container').style.display = 'none';
+                document.getElementById('quiz-input').focus();
+
+                if (q.type === 'multiStage') {
+                    document.getElementById('quiz-prompt').textContent = q.stages[multiStageIdx].prompt;
+                }
+            };
+
+            const numberToWords = (num) => {
+                const a = ['','one ','two ','three ','four ', 'five ','six ','seven ','eight ','nine ','ten ','eleven ','twelve ','thirteen ','fourteen ','fifteen ','sixteen ','seventeen ','eighteen ','nineteen '];
+                const b = ['', '', 'twenty','thirty','forty','fifty', 'sixty','seventy','eighty','ninety'];
+                if ((num = num.toString()).length > 9) return 'overflow';
+                const n = ('000000000' + num).substr(-9).match(/^(\d{2})(\d{2})(\d{2})(\d{1})(\d{2})$/);
+                if (!n) return; var str = '';
+                str += (n[1] != 0) ? (a[Number(n[1])] || b[n[1][0]] + ' ' + a[n[1][1]]) + 'crore ' : '';
+                str += (n[2] != 0) ? (a[Number(n[2])] || b[n[2][0]] + ' ' + a[n[2][1]]) + 'lakh ' : '';
+                str += (n[3] != 0) ? (a[Number(n[3])] || b[n[3][0]] + ' ' + a[n[3][1]]) + 'thousand ' : '';
+                str += (n[4] != 0) ? (a[Number(n[4])] || b[n[4][0]] + ' ' + a[n[4][1]]) + 'hundred ' : '';
+                str += (n[5] != 0) ? ((str != '') ? 'and ' : '') + (a[Number(n[5])] || b[n[5][0]] + ' ' + a[n[5][1]]) : '';
+                return str.trim();
+            }
+
+            // Self-tests
+            console.log(CONFIG.questions.length === 10 ? '✔ questions length == 10' : '✘ questions length != 10');
+            const ids = CONFIG.questions.map(q => q.id);
+            console.log(new Set(ids).size === ids.length ? '✔ no duplicate question ids' : '✘ duplicate question ids found');
+            console.log(document.getElementById('pass-skip') && document.getElementById('ttt-skip') && document.getElementById('mem-skip') && document.getElementById('sudoku-skip') ? '✔ pass/ttt/mem/sudoku skip exists' : '✘ a skip button is missing');
+            console.log(CONFIG.finalLetter.includes('Will you go to prom with me?') ? '✔ final letter includes prom question' : '✘ final letter missing prom question');
+            console.log(normalize(" Test!! 123. ") === "test 123" ? '✔ normalization check pass' : '✘ normalization check fail');
+            console.log(numberToWords(200) === 'two hundred' ? '✔ number-to-words check pass' : '✘ number-to-words check fail');
+
+            const checkAnswer = () => {
+                const q = CONFIG.questions[idx];
+                const input = document.getElementById('quiz-input');
+                const userAns = normalize(input.value);
+
+                let isCorrect = false;
+                if (q.type === 'text') {
+                    isCorrect = q.accept.includes(userAns);
+                } else if (q.type === 'freeOpen') {
+                    q.onPass();
+                    return;
+                } else if (q.type === 'multiStage') {
+                    const stage = q.stages[multiStageIdx];
+                    if (stage.acceptAny || stage.accept.includes(userAns)) {
+                        if (multiStageIdx < q.stages.length - 1) {
+                            multiStageIdx++;
+                            document.getElementById('quiz-prompt').textContent = q.stages[multiStageIdx].prompt;
+                            input.value = '';
+                            if(stage.onPassText) document.getElementById('quiz-hint').textContent = stage.onPassText;
+                            return;
+                        } else {
+                            isCorrect = true;
+                        }
+                    }
+                } else if (q.type === 'numberCustom') {
+                    const num = parseInt(input.value, 10);
+                    if (isNaN(num)) isCorrect = false;
+                    else if (num === q.rules.equal) isCorrect = true;
+                    else if (num < q.rules.equal) document.getElementById('quiz-hint').textContent = q.rules.less;
+                    else {
+                        isCorrect = true;
+                        const n100 = Math.ceil(num / 100);
+                        const words = numberToWords(n100*100);
+                        document.getElementById('quiz-hint').textContent = q.rules.greater.replace('{n}', n100).replace('{words}', words);
+                    }
+                }
+
+                if (isCorrect) {
+                    document.getElementById('quiz-hint').textContent = 'Correct!';
+                    document.getElementById('clue-text').textContent = `Clue: ${q.clue}`;
+                    document.getElementById('clue-container').style.display = 'block';
+                    document.getElementById('quiz-input').style.display = 'none';
+                    document.getElementById('quiz-btn').style.display = 'none';
+                } else {
+                    document.getElementById('quiz-hint').textContent = 'Incorrect. Try again.';
+                }
+            };
+
+            function showFinalLetter() {
+                showPanel('final');
+                document.getElementById('final-letter').textContent = CONFIG.finalLetter;
+            }
+
+            document.getElementById('quiz-btn').onclick = checkAnswer;
+            document.getElementById('quiz-input').onkeyup = (e) => e.key === 'Enter' && checkAnswer();
+            const startMiniGame = (gameType) => {
+                showPanel(`mini${gameType.charAt(0).toUpperCase() + gameType.slice(1)}`);
+                if (gameType === 'tictactoe') initTTT();
+                else if (gameType === 'memory') initMem();
+                else if (gameType === 'sudoku') initSudoku();
+            };
+
+            const miniGameComplete = () => {
+                idx++;
+                multiStageIdx = 0;
+                initPass();
+            };
+
+            document.getElementById('next-btn').onclick = () => {
+                const q = CONFIG.questions[idx];
+                if (q.miniGameAfter) {
+                    startMiniGame(q.miniGameAfter);
+                } else {
+                    idx++;
+                    multiStageIdx = 0;
+                    initPass();
+                }
+            };
+
+            function initTTT() {
+                const grid = document.getElementById('ttt-grid');
+                const status = document.getElementById('ttt-status');
+                const continueBtn = document.getElementById('ttt-continue');
+                let board = Array(9).fill(null);
+                let player = 'X';
+                grid.innerHTML = '';
+                status.textContent = '';
+                continueBtn.style.display = 'none';
+
+                for (let i = 0; i < 9; i++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('ttt-cell');
+                    cell.dataset.index = i;
+                    cell.addEventListener('click', () => {
+                        if (board[i] || checkWinner(board)) return;
+                        board[i] = player;
+                        renderTTT();
+                        if (!checkWinner(board) && !board.every(s => s)) {
+                            setTimeout(aiMove, 500);
+                        }
+                    });
+                    grid.appendChild(cell);
+                }
+
+                function renderTTT() {
+                    board.forEach((val, i) => {
+                        grid.children[i].textContent = val;
+                    });
+                    const winner = checkWinner(board);
+                    if (winner) {
+                        status.textContent = winner === 'X' ? 'You win!' : 'Bot wins!';
+                        continueBtn.style.display = 'inline-block';
+                    } else if (board.every(s => s)) {
+                        status.textContent = "It's a draw!";
+                        continueBtn.style.display = 'inline-block';
+                    }
+                }
+
+                function aiMove() {
+                    let move;
+                    do {
+                        move = Math.floor(Math.random() * 9);
+                    } while (board[move]);
+                    board[move] = 'O';
+                    renderTTT();
+                }
+
+                function checkWinner(b) {
+                    const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+                    for(let line of lines) {
+                        if(b[line[0]] && b[line[0]] === b[line[1]] && b[line[0]] === b[line[2]]) return b[line[0]];
+                    }
+                    return null;
+                }
+                document.getElementById('ttt-reset').onclick = initTTT;
+                continueBtn.onclick = miniGameComplete;
+            }
+            document.getElementById('ttt-skip').onclick = miniGameComplete;
+
+            function initMem() {
+                const grid = document.getElementById('mem-grid');
+                const continueBtn = document.getElementById('mem-continue');
+                const emojis = ['A','A','B','B','C','C','D','D','E','E','F','F'].sort(() => 0.5 - Math.random());
+                let flipped = [];
+                let matched = 0;
+                grid.innerHTML = '';
+                continueBtn.style.display = 'none';
+
+                emojis.forEach((emoji, i) => {
+                    const card = document.createElement('div');
+                    card.classList.add('mem-card');
+                    card.dataset.emoji = emoji;
+                    card.addEventListener('click', () => {
+                        if (flipped.length < 2 && !card.classList.contains('flipped')) {
+                            card.textContent = emoji;
+                            card.classList.add('flipped');
+                            flipped.push(card);
+                            if (flipped.length === 2) setTimeout(checkMatch, 1000);
+                        }
+                    });
+                    grid.appendChild(card);
+                });
+
+                function checkMatch() {
+                    const [c1, c2] = flipped;
+                    if (c1.dataset.emoji === c2.dataset.emoji) {
+                        c1.classList.add('matched');
+                        c2.classList.add('matched');
+                        matched++;
+                        if (matched === emojis.length / 2) {
+                            continueBtn.style.display = 'inline-block';
+                        }
+                    } else {
+                        c1.classList.remove('flipped');
+                        c2.classList.remove('flipped');
+                        c1.textContent = '';
+                        c2.textContent = '';
+                    }
+                    flipped = [];
+                }
+                document.getElementById('mem-reset').onclick = initMem;
+                continueBtn.onclick = miniGameComplete;
+            }
+            document.getElementById('mem-skip').onclick = miniGameComplete;
+
+            function initSudoku() {
+                const grid = document.getElementById('sudoku-grid');
+                const status = document.getElementById('sudoku-status');
+                const continueBtn = document.getElementById('sudoku-continue');
+                const puzzle = [
+                    [1,0,3,0],
+                    [0,4,0,2],
+                    [2,0,4,0],
+                    [0,3,0,1]
+                ];
+                const solution = [
+                    [1,2,3,4],
+                    [3,4,1,2],
+                    [2,1,4,3],
+                    [4,3,2,1]
+                ];
+                grid.innerHTML = '';
+                status.textContent = '';
+                continueBtn.style.display = 'none';
+
+                for (let r = 0; r < 4; r++) {
+                    for (let c = 0; c < 4; c++) {
+                        const cell = document.createElement('input');
+                        cell.type = 'number';
+                        cell.classList.add('sudoku-cell');
+                        cell.maxLength = 1;
+                        if (puzzle[r][c] !== 0) {
+                            cell.value = puzzle[r][c];
+                            cell.disabled = true;
+                        }
+                        grid.appendChild(cell);
+                    }
+                }
+
+                document.getElementById('sudoku-check').onclick = () => {
+                    const inputs = Array.from(grid.children);
+                    let correct = true;
+                    for(let i=0; i<16; i++){
+                        const r = Math.floor(i/4);
+                        const c = i % 4;
+                        if(parseInt(inputs[i].value) !== solution[r][c]){
+                            correct = false;
+                            break;
+                        }
+                    }
+                    if(correct){
+                        status.textContent = "Correct!";
+                        continueBtn.style.display = 'inline-block';
+                    } else {
+                        status.textContent = "Not quite, try again!";
+                    }
+                };
+                continueBtn.onclick = miniGameComplete;
+            }
+            document.getElementById('sudoku-skip').onclick = miniGameComplete;
+
+            const beep = new Audio('assets/beep.mp3');
+            document.querySelectorAll('.btn').forEach(btn => {
+                btn.addEventListener('mouseenter', () => {
+                    beep.play().catch(e => {});
+                });
+            });
+
+            initStartGate();
+        });
+    </script>
+</body>
+</html>
